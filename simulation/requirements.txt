@@ -1,0 +1,3 @@
+# Minimal deps for TorchScript load + inference gate (CPU).
+torch>=2.0,<3
+numpy>=1.24

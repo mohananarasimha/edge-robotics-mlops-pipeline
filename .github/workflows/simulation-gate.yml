@@ -1,0 +1,48 @@
+# First-version simulation gate: validates TorchScript load + inference + latency + golden output.
+# Future: run on real Neo artifacts from S3 and block OTA promotion on failure.
+
+name: Simulation gate
+
+on:
+  push:
+    branches: [main, 'stage/**']
+  pull_request:
+    branches: [main, 'stage/**']
+
+concurrency:
+  group: simulation-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulation-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: simulation/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r simulation/requirements.txt
+
+      - name: Generate fixture TorchScript (matches train.py TinyConvNet)
+        run: python simulation/fixtures/generate_fixture_model.py
+
+      - name: Run simulation gate
+        run: |
+          python simulation/run_gate.py \
+            --model simulation/fixtures/minimal_model.pt \
+            --golden simulation/golden/fixture_expected.json \
+            --max-latency-ms 15000 \
+            --rtol 1e-3 \
+            --atol 1e-4
