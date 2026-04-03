@@ -1,48 +1,68 @@
-# Simulation gate (v1)
+# Simulation gate
 
-Lightweight **CI** check that a compiled **TorchScript** model loads, runs inference on CPU, meets a **latency** budget, and (optionally) matches a **golden** output tensor. Intended as a **promotion gate** before OTA, not a replacement for device testing.
+CPU checks on **TorchScript** artifacts: model load, inference, latency, optional **golden** regression. **`--input-mode images`** (repo JPEGs) is the primary **candidate** validation path; **`--input-mode synthetic`** is the **CI fixture self-test**.
 
-## What runs today
+## Modes
 
-| Piece | Role |
-| ----- | ---- |
-| [`fixtures/generate_fixture_model.py`](fixtures/generate_fixture_model.py) | Builds a tiny `TinyConvNet` TorchScript artifact aligned with [`terraform-infra/assets/train.py`](../terraform-infra/assets/train.py) (same architecture). |
-| [`run_gate.py`](run_gate.py) | `torch.jit.load`, fixed-seed synthetic input `1×3×640×640`, warmup + timed runs, `p95` latency cap, optional `--golden` regression. |
-| [`golden/fixture_expected.json`](golden/fixture_expected.json) | Expected logits for the **fixture** model + default seed (regression signal). |
+| `--input-mode` | When to use | Golden |
+| ---------------- | ----------- | ------ |
+| **`images`** | Real candidate `.pt` / `.tar.gz` + [`test_assets/images/`](test_assets/images/) | Optional `--golden` (see [`golden/candidate_images_fixture.json`](golden/candidate_images_fixture.json) for TinyConvNet + these images) |
+| **`synthetic`** | Fast regression; generated [`fixtures/minimal_model.pt`](fixtures/minimal_model.pt) in CI | [`golden/fixture_expected.json`](golden/fixture_expected.json) |
 
 GitHub Actions: [`.github/workflows/simulation-gate.yml`](../.github/workflows/simulation-gate.yml).
 
-## Mocked / simplified vs production
+## Mocked vs production
 
-- **CPU only** — no GPU, no Neo runtime, no ARM edge device.
-- **Synthetic input** — not real camera images; deterministic `torch.randn` (seed 42).
-- **Fixture model** — minimal conv net for CI; production models come from SageMaker + Neo and may differ in size and latency.
-- **Golden file** — captures numeric outputs for the fixture only; real promotion should add a golden generated from a **candidate** artifact (or bounds checks).
-- **Greengrass / YOLO path** — not exercised here; [`terraform-infra/assets/robot_vision.py`](../terraform-infra/assets/robot_vision.py) remains the device integration layer.
+- **CPU only** — not Neo device runtime or ARM edge.
+- **Images mode** uses a small fixed dataset (not production camera feeds); still exercises JPEG decode, resize, and forward pass on real tensors.
+- **Greengrass / YOLO** path is separate from this gate.
 
-## Local run
+## Local — fixture self-test (synthetic)
 
 ```bash
 cd simulation
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python fixtures/generate_fixture_model.py
-python run_gate.py --model fixtures/minimal_model.pt --golden golden/fixture_expected.json --rtol 1e-3 --atol 1e-4
+python run_gate.py --model fixtures/minimal_model.pt --input-mode synthetic \
+  --golden golden/fixture_expected.json --rtol 1e-3 --atol 1e-4
 ```
 
-Real artifact (`.pt` or OTA-style `.tar.gz` with a `.pt` inside):
+## Local — candidate validation (images, primary)
+
+Use a real **`model.pt`** / **`model.pth`** or an archive (**`model.tar.gz`**, …) whose members include a TorchScript file (`.pt` / `.pth` preferred). If the gate still fails, it prints archive filenames — Neo-only `.so` / ONNX bundles are not loadable with `torch.jit.load`.
 
 ```bash
-python run_gate.py --model /path/to/model.pt --max-latency-ms 20000
-# After capturing baseline:
-python run_gate.py --model /path/to/model.pt --dump-golden > golden/candidate.json
+python run_gate.py --model "$HOME/Downloads/model.pt" --input-mode images --max-latency-ms 30000
+# or an extracted training/Neo tarball:
+python run_gate.py --model "$HOME/Downloads/model.tar.gz" --input-mode images --max-latency-ms 30000
 ```
 
-## Future: wire as OTA promotion gate
+With optional regression (baseline must be produced with the **same** `--images-dir` and model class):
 
-1. **Trigger** after Neo compilation succeeds (e.g. EventBridge → Lambda or CI job that downloads `s3://.../model.tar.gz`).
-2. **Run** `run_gate.py` against the new artifact with **stricter** `--max-latency-ms` and a **golden** derived from a blessed baseline or validation set.
-3. **Block** `CreateDeployment` / OTA step unless the gate exits 0 (artifact stored in S3 + gate result in DynamoDB or SSM parameter).
+```bash
+python run_gate.py --model "$HOME/Downloads/model.pt" --input-mode images \
+  --dump-golden > golden/my_baseline.json
+python run_gate.py --model "$HOME/Downloads/model_next.pt" --input-mode images \
+  --golden golden/my_baseline.json --rtol 1e-2
+```
 
-No Terraform changes are required for this v1; integration is orchestration-only.
+TinyConvNet + repo images baseline (for gate development):
 
+```bash
+python run_gate.py --model fixtures/minimal_model.pt --input-mode images \
+  --golden golden/candidate_images_fixture.json --rtol 1e-3 --atol 1e-4
+```
+
+## CI
+
+| Trigger | What runs |
+| ------- | --------- |
+| **Push / PR** | Generate fixture → **`--input-mode synthetic`** + `fixture_expected.json` |
+| **workflow_dispatch** `artifact_url` | `curl` candidate → **`--input-mode images`** + `simulation/test_assets/images` (no golden; unknown model outputs) |
+
+Manual run: **Actions → Simulation gate → Run workflow** → mode **`artifact_url`** → paste HTTPS URL (`.pt` / `.tar.gz` / `.tgz`) and optional **max_latency_ms**.
+
+## Future: OTA promotion
+
+Hook after Neo compile: download artifact, run this gate (images mode + stricter thresholds + optional golden), then allow deployment.
