@@ -1,0 +1,100 @@
+# Simulation gate: fixture self-test (default) or validation of a real .pt / .tar.gz (manual / dispatch).
+# Future: Neo artifacts from S3 + OTA promotion gate.
+
+name: Simulation gate
+
+on:
+  push:
+    branches: [main, 'stage/**']
+  pull_request:
+    branches: [main, 'stage/**']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: |
+          fixture — generate TinyConvNet + synthetic golden (CI self-test).
+          artifact_url — download HTTPS .pt/.tar.gz and validate with repo real images (test_assets/images).
+        type: choice
+        options:
+          - fixture
+          - artifact_url
+        default: fixture
+      artifact_url:
+        description: HTTPS URL to a candidate model.pt or model.tar.gz (required when mode=artifact_url). No AWS auth here — public URL or paste a pre-signed GET for a manual run.
+        required: false
+        type: string
+      max_latency_ms:
+        description: p95 latency cap (ms) for run_gate.py
+        required: false
+        default: "15000"
+
+concurrency:
+  group: simulation-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulation-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Empty on push/PR; workflow_dispatch uses max_latency_ms (input default 15000).
+      GATE_MAX_MS: ${{ inputs.max_latency_ms || '15000' }}
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: simulation/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r simulation/requirements.txt
+
+      - name: Generate fixture + run gate (self-test, synthetic)
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'fixture'
+        run: |
+          python simulation/fixtures/generate_fixture_model.py
+          python simulation/run_gate.py \
+            --model simulation/fixtures/minimal_model.pt \
+            --input-mode synthetic \
+            --golden simulation/golden/fixture_expected.json \
+            --max-latency-ms "${GATE_MAX_MS}" \
+            --rtol 1e-3 \
+            --atol 1e-4
+
+      - name: Require artifact_url for artifact_url mode
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'artifact_url'
+        run: |
+          test -n "${{ inputs.artifact_url }}" || { echo "artifact_url is required when mode=artifact_url"; exit 1; }
+
+      - name: Download candidate artifact and run gate (real images)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'artifact_url'
+        env:
+          URL: ${{ inputs.artifact_url }}
+        run: |
+          set -euo pipefail
+          BASE="${URL%%\?*}"
+          if [[ "$BASE" == *.tar.gz ]] || [[ "$BASE" == *.tgz ]]; then
+            OUT="/tmp/sim_gate_candidate.tar.gz"
+          elif [[ "$BASE" == *.pt ]]; then
+            OUT="/tmp/sim_gate_candidate.pt"
+          else
+            echo "URL path should end in .pt, .tar.gz, or .tgz (got: $BASE)" >&2
+            exit 1
+          fi
+          echo "Downloading to $OUT"
+          curl -fsSL "$URL" -o "$OUT"
+          python simulation/run_gate.py \
+            --model "$OUT" \
+            --input-mode images \
+            --images-dir simulation/test_assets/images \
+            --max-latency-ms "${GATE_MAX_MS}" \
+            --rtol 1e-3 \
+            --atol 1e-4

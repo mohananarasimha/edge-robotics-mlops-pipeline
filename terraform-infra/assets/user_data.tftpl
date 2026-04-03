@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euxo pipefail
+
+dnf update -y
+dnf install -y java-17-amazon-corretto-devel python3.11 python3.11-pip mesa-libGL glib2 unzip tar amazon-ssm-agent wget aws-cli
+
+systemctl enable amazon-ssm-agent
+systemctl start amazon-ssm-agent
+
+if ! getent group ggc_group >/dev/null; then
+  groupadd --system ggc_group
+fi
+if ! getent passwd ggc_user >/dev/null; then
+  useradd --system --gid ggc_group --shell /sbin/nologin --comment "Greengrass User" ggc_user
+fi
+
+mkdir -p /opt/robot_venv
+python3.11 -m venv /opt/robot_venv
+chown -R ec2-user:ec2-user /opt/robot_venv
+
+TMP_INSTALL="$(mktemp -d)"
+trap 'rm -rf "$${TMP_INSTALL}"' EXIT
+curl -fsSL "https://d2s8p88vqu9w66.cloudfront.net/releases/greengrass-nucleus-latest.zip" \
+  -o "$${TMP_INSTALL}/greengrass-nucleus-latest.zip"
+unzip -q "$${TMP_INSTALL}/greengrass-nucleus-latest.zip" -d "$${TMP_INSTALL}/greengrass-installer"
+
+sudo -E java -Droot="/greengrass/v2" -Dlog.store=FILE \
+  -jar "$${TMP_INSTALL}/greengrass-installer/lib/Greengrass.jar" \
+  --aws-region ${aws_region} \
+  --thing-name ${greengrass_core_thing_name} \
+  --thing-group-name ${greengrass_thing_group_name} \
+  --component-default-user ggc_user:ggc_group \
+  --provision true \
+  --setup-system-service true
+
+# === 1. Setup Vision System Test Images ===
+mkdir -p /tmp/robot_images
+wget -q -O /tmp/robot_images/person.jpg \
+  https://raw.githubusercontent.com/ultralytics/ultralytics/main/ultralytics/assets/zidane.jpg
+wget -q -O /tmp/robot_images/bus.jpg \
+  https://raw.githubusercontent.com/ultralytics/ultralytics/main/ultralytics/assets/bus.jpg
+chown -R ec2-user:ec2-user /tmp/robot_images
+chmod 755 /tmp/robot_images
+chmod 644 /tmp/robot_images/person.jpg /tmp/robot_images/bus.jpg

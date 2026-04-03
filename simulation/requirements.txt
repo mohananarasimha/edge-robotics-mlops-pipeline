@@ -1,0 +1,6 @@
+# TorchScript gate (CPU): synthetic and real-image candidate validation.
+torch>=2.0,<3
+numpy>=1.24
+Pillow>=10.0
+# Ultralytics .pt checkpoints (e.g. yolov8n.pt) are not TorchScript; gate loads them via YOLO().
+ultralytics>=8.0

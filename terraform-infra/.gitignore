@@ -1,0 +1,17 @@
+# Lambda zips / Terraform build outputs
+build/
+
+# Local Python
+.venv/
+scripts/__pycache__/
+**/__pycache__/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+crash.log
+
+# Layer / generated zips (also under build/)
+*.zip

@@ -1,0 +1,4 @@
+# Debug launcher only: SageMaker Python SDK (PyTorch Estimator) + boto3.
+# Install: pip install -r scripts/requirements-sagemaker-launcher.txt
+sagemaker>=2.199.0,<3
+boto3>=1.28.0
