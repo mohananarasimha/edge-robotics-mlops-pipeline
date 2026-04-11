@@ -61,6 +61,24 @@ output "neo_compiler_lambda_arn" {
   value = module.sagemaker_neo.neo_compiler_lambda_arn
 }
 
+output "simulation_gate_lambda_arn" {
+  description = "Simulation gate Lambda (neo-compiled/jobs .tar.gz -> copy to neo-approved/ or failure marker)."
+  value       = module.simulation_gate.simulation_gate_lambda_arn
+}
+
+output "simulation_gate_lambda_name" {
+  value = module.simulation_gate.simulation_gate_lambda_name
+}
+
+output "simulation_gate_image_uri" {
+  description = "Simulation gate container image URI (ECR)."
+  value       = module.simulation_gate.simulation_gate_image_uri
+}
+
+output "simulation_gate_ecr_repository_url" {
+  value = module.simulation_gate.simulation_gate_ecr_repository_url
+}
+
 output "neo_output_s3_uri" {
   value = module.sagemaker_neo.neo_output_s3_uri
 }

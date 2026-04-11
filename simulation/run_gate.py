@@ -2,6 +2,10 @@
 """
 Simulation gate: load TorchScript, run inference (synthetic or repo image dataset), latency, optional golden.
 
+AWS deployment: the ``simulation_gate`` Lambda does not run this stack; it validates neo-compiled
+``model.tar.gz`` archives with tarfile + heuristics only (see ``terraform-infra/assets/simulation_gate_lambda.py``)
+so the container image stays small. Use this CLI for local/CI deep checks.
+
 Supports:
   - TorchScript: .pt / .pth from jit.save / Neo when loadable with torch.jit.load
   - Ultralytics checkpoints: yolov8n.pt-style PyTorch weights (not JIT — loaded via ultralytics.YOLO)

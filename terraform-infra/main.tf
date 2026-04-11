@@ -65,19 +65,55 @@ module "sagemaker_neo" {
   depends_on = [module.storage]
 }
 
+locals {
+  # OTA S3 notifications are in s3_model_artifacts_notifications.tf (neo-approved/ only).
+  ota_baseline_upload_via_root = true
+}
+
 module "phase3_ota" {
   source = "./modules/phase3_ota"
 
-  assets_dir                           = local.assets_dir
-  lambda_build_dir                     = local.lambda_build_dir
-  model_artifacts_bucket_id            = module.storage.model_artifacts_bucket_id
-  model_artifacts_bucket_arn           = module.storage.model_artifacts_bucket_arn
-  greengrass_token_exchange_role_name  = var.greengrass_token_exchange_role_name
-  ota_s3_filter_prefix                 = var.ota_s3_filter_prefix
-  enable_baseline_ai_model_ota_trigger = var.enable_baseline_ai_model_ota_trigger
-  baseline_ai_model_source             = var.baseline_ai_model_source
+  assets_dir                             = local.assets_dir
+  lambda_build_dir                       = local.lambda_build_dir
+  model_artifacts_bucket_id              = module.storage.model_artifacts_bucket_id
+  model_artifacts_bucket_arn             = module.storage.model_artifacts_bucket_arn
+  greengrass_token_exchange_role_name    = var.greengrass_token_exchange_role_name
+  ota_s3_filter_prefix                   = var.ota_s3_filter_prefix
+  enable_s3_direct_ota_trigger           = false
+  enable_baseline_ai_model_ota_trigger   = var.enable_baseline_ai_model_ota_trigger
+  baseline_ai_model_source               = var.baseline_ai_model_source
+  manage_baseline_model_object_in_phase3 = var.manage_baseline_model_object_in_phase3
 
   depends_on = [module.storage]
+}
+
+module "simulation_gate" {
+  source = "./modules/simulation_gate"
+
+  assets_dir                   = local.assets_dir
+  model_artifacts_bucket_id    = module.storage.model_artifacts_bucket_id
+  model_artifacts_bucket_arn   = module.storage.model_artifacts_bucket_arn
+  neo_simulation_jobs_prefix   = var.neo_simulation_jobs_prefix
+  neo_approved_prefix          = var.ota_s3_filter_prefix
+  neo_simulation_failed_prefix = var.neo_simulation_failed_prefix
+
+  depends_on = [module.storage]
+}
+
+# Baseline under neo-approved/ (outside neo-compiled/jobs/) so OTA notification fires.
+resource "aws_s3_object" "baseline_ai_model" {
+  count = var.enable_baseline_ai_model_ota_trigger && var.manage_baseline_model_object_in_phase3 && local.ota_baseline_upload_via_root ? 1 : 0
+
+  bucket = module.storage.model_artifacts_bucket_id
+  key    = "sagemaker-output/neo-approved/model.tar.gz"
+  source = var.baseline_ai_model_source
+  etag   = filemd5(var.baseline_ai_model_source)
+
+  depends_on = [
+    module.simulation_gate,
+    module.phase3_ota,
+    aws_s3_bucket_notification.model_artifacts_lambda_triggers,
+  ]
 }
 
 module "compute" {

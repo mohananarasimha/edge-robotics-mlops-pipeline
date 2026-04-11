@@ -34,8 +34,8 @@ variable "sagemaker_artifacts_key_prefix" {
 
 variable "neo_compiled_key_prefix" {
   type        = string
-  description = "Key prefix under the artifacts bucket for Neo compilation outputs (no leading/trailing slashes)."
-  default     = "sagemaker-output/neo-compiled"
+  description = "Key prefix under the artifacts bucket for Neo compilation outputs (no leading/trailing slashes). Simulation gate watches neo-compiled/jobs/; use jobs/ for new artifacts."
+  default     = "sagemaker-output/neo-compiled/jobs"
 }
 
 variable "lambda_function_name" {

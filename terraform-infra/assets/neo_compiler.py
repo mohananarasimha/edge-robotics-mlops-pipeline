@@ -49,9 +49,9 @@ def _neo_output_uri() -> str:
     if neo_out.startswith("s3://"):
         without = neo_out.replace("s3://", "", 1)
         slash = without.find("/")
-        suffix = without[slash + 1 :] if slash != -1 else "sagemaker-output/neo-compiled"
+        suffix = without[slash + 1 :] if slash != -1 else "sagemaker-output/neo-compiled/jobs"
     else:
-        suffix = "sagemaker-output/neo-compiled"
+        suffix = "sagemaker-output/neo-compiled/jobs"
     return f"s3://{bucket}/{suffix}/"
 
 

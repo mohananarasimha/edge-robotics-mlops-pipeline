@@ -187,6 +187,8 @@ resource "aws_lambda_function" "ota_deployer" {
 }
 
 resource "aws_lambda_permission" "s3_invoke_ota_deployer" {
+  count = var.enable_s3_direct_ota_trigger ? 1 : 0
+
   statement_id  = "AllowExecutionFromArtifactsBucket"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.ota_deployer.function_name
@@ -195,6 +197,8 @@ resource "aws_lambda_permission" "s3_invoke_ota_deployer" {
 }
 
 resource "aws_s3_bucket_notification" "model_artifacts_ota" {
+  count = var.enable_s3_direct_ota_trigger ? 1 : 0
+
   bucket = var.model_artifacts_bucket_id
 
   lambda_function {
@@ -208,8 +212,9 @@ resource "aws_s3_bucket_notification" "model_artifacts_ota" {
 }
 
 # Upload after S3 can invoke ota_deployer (same prefix neo-compiled/ + .tar.gz). Triggers OTA on fresh buckets.
+# When enable_s3_direct_ota_trigger is false, root main.tf uploads the baseline after simulation_gate wiring exists.
 resource "aws_s3_object" "baseline_ai_model" {
-  count = var.enable_baseline_ai_model_ota_trigger && var.manage_baseline_model_object_in_phase3 ? 1 : 0
+  count = var.enable_baseline_ai_model_ota_trigger && var.manage_baseline_model_object_in_phase3 && var.enable_s3_direct_ota_trigger ? 1 : 0
 
   bucket = var.model_artifacts_bucket_id
   key    = "sagemaker-output/neo-compiled/model.tar.gz"
@@ -217,7 +222,7 @@ resource "aws_s3_object" "baseline_ai_model" {
   etag   = filemd5(local.baseline_ai_model_path)
 
   depends_on = [
-    aws_lambda_permission.s3_invoke_ota_deployer,
-    aws_s3_bucket_notification.model_artifacts_ota,
+    aws_lambda_permission.s3_invoke_ota_deployer[0],
+    aws_s3_bucket_notification.model_artifacts_ota[0],
   ]
 }

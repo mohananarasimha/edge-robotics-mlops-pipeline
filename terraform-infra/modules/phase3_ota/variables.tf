@@ -24,8 +24,14 @@ variable "greengrass_token_exchange_role_name" {
 
 variable "ota_s3_filter_prefix" {
   type        = string
-  description = "S3 key prefix for ObjectCreated events that invoke ota_deployer (must end with / for prefix matching)."
-  default     = "sagemaker-output/neo-compiled/"
+  description = "S3 key prefix for ObjectCreated events that invoke ota_deployer (approved artifacts; must end with /)."
+  default     = "sagemaker-output/neo-approved/"
+}
+
+variable "enable_s3_direct_ota_trigger" {
+  type        = bool
+  description = "When true, the artifacts bucket notifies ota_deployer on neo-compiled .tar.gz. Set false when simulation_gate handles that prefix and forwards to OTA."
+  default     = true
 }
 
 variable "enable_baseline_ai_model_ota_trigger" {

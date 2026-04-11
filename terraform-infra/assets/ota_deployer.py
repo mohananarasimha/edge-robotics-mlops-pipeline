@@ -7,9 +7,9 @@ import boto3
 
 COMPONENT_NAME = "com.robot.AiModel"
 
-# OTA is driven only by Neo compilation outputs (see S3 notification filter_prefix).
+# OTA is driven only by approved artifacts under neo-approved/ (see S3 notification filter_prefix).
 NEO_COMPILED_PREFIX = os.environ.get(
-    "OTA_NEO_COMPILED_PREFIX", "sagemaker-output/neo-compiled/"
+    "OTA_NEO_COMPILED_PREFIX", "sagemaker-output/neo-approved/"
 )
 
 
