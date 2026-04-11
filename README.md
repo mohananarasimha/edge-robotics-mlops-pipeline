@@ -71,9 +71,3 @@ Cost: EC2 Graviton and SageMaker instances accrue hourly charges when left runni
 Security: Edge IAM roles are intentionally broad (iot:*, greengrass:* on the instance profile) for development speed. Implement principle of least privilege (PoLP) before adapting for production deployment.
 
 
-***
-
-### Why this specific layout works:
-1. **The Visuals:** It puts the "Play" button for a video and the architecture diagram at the very top. This proves the project is real immediately.
-2. **The Vocabulary:** Terms like "Hostile Networking," "Active Learning Data Flywheel," and "ARM64 Edge Targets" are specifically injected into the Executive Summary. These are the exact keywords European IoT recruiters are searching for.
-3. **Retains Your Code:** It keeps your repo layout and quick start guide exactly as you wrote it, maintaining the technical utility of the README.
